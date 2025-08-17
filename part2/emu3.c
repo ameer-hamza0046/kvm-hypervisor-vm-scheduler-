@@ -65,190 +65,235 @@
 
 struct vm
 {
-	int dev_fd;
-	int vm_fd;
-	char *mem;
+    int dev_fd;
+    int vm_fd;
+    char *mem;
 };
 
 struct vcpu
 {
-	int vcpu_fd;
-	struct kvm_run *kvm_run;
+    int vcpu_fd;
+    struct kvm_run *kvm_run;
 };
 
 void vm_init(struct vm *vm, size_t mem_size)
 {
-	int kvm_version;
-	struct kvm_userspace_memory_region memreg;
+    int kvm_version;
+    struct kvm_userspace_memory_region memreg;
 
-	vm->dev_fd = open("/dev/kvm", O_RDWR);
-	if (vm->dev_fd < 0)
-	{
-		perror("open /dev/kvm");
-		exit(1);
-	}
+    vm->dev_fd = open("/dev/kvm", O_RDWR);
+    if (vm->dev_fd < 0)
+    {
+        perror("open /dev/kvm");
+        exit(1);
+    }
 
-	kvm_version = ioctl(vm->dev_fd, KVM_GET_API_VERSION, 0);
-	if (kvm_version < 0)
-	{
-		perror("KVM_GET_API_VERSION");
-		exit(1);
-	}
+    kvm_version = ioctl(vm->dev_fd, KVM_GET_API_VERSION, 0);
+    if (kvm_version < 0)
+    {
+        perror("KVM_GET_API_VERSION");
+        exit(1);
+    }
 
-	if (kvm_version != KVM_API_VERSION)
-	{
-		fprintf(stderr, "Got KVM api version %d, expected %d\n",
-				kvm_version, KVM_API_VERSION);
-		exit(1);
-	}
+    if (kvm_version != KVM_API_VERSION)
+    {
+        fprintf(stderr, "Got KVM api version %d, expected %d\n",
+                kvm_version, KVM_API_VERSION);
+        exit(1);
+    }
 
-	vm->vm_fd = ioctl(vm->dev_fd, KVM_CREATE_VM, 0);
-	if (vm->vm_fd < 0)
-	{
-		perror("KVM_CREATE_VM");
-		exit(1);
-	}
+    vm->vm_fd = ioctl(vm->dev_fd, KVM_CREATE_VM, 0);
+    if (vm->vm_fd < 0)
+    {
+        perror("KVM_CREATE_VM");
+        exit(1);
+    }
 
-	if (ioctl(vm->vm_fd, KVM_SET_TSS_ADDR, 0xfffbd000) < 0)
-	{
-		perror("KVM_SET_TSS_ADDR");
-		exit(1);
-	}
+    if (ioctl(vm->vm_fd, KVM_SET_TSS_ADDR, 0xfffbd000) < 0)
+    {
+        perror("KVM_SET_TSS_ADDR");
+        exit(1);
+    }
 
-	vm->mem = mmap(NULL, mem_size, PROT_READ | PROT_WRITE,
-				   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-	if (vm->mem == MAP_FAILED)
-	{
-		perror("mmap mem");
-		exit(1);
-	}
+    vm->mem = mmap(NULL, mem_size, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (vm->mem == MAP_FAILED)
+    {
+        perror("mmap mem");
+        exit(1);
+    }
 
-	madvise(vm->mem, mem_size, MADV_MERGEABLE);
+    madvise(vm->mem, mem_size, MADV_MERGEABLE);
 
-	memreg.slot = 0;
-	memreg.flags = 0;
-	memreg.guest_phys_addr = 0;
-	memreg.memory_size = mem_size;
-	memreg.userspace_addr = (unsigned long)vm->mem;
-	if (ioctl(vm->vm_fd, KVM_SET_USER_MEMORY_REGION, &memreg) < 0)
-	{
-		perror("KVM_SET_USER_MEMORY_REGION");
-		exit(1);
-	}
+    memreg.slot = 0;
+    memreg.flags = 0;
+    memreg.guest_phys_addr = 0;
+    memreg.memory_size = mem_size;
+    memreg.userspace_addr = (unsigned long)vm->mem;
+    if (ioctl(vm->vm_fd, KVM_SET_USER_MEMORY_REGION, &memreg) < 0)
+    {
+        perror("KVM_SET_USER_MEMORY_REGION");
+        exit(1);
+    }
 }
 
 void vcpu_init(struct vm *vm, struct vcpu *vcpu)
 {
-	int vcpu_mmap_size;
+    int vcpu_mmap_size;
 
-	vcpu->vcpu_fd = ioctl(vm->vm_fd, KVM_CREATE_VCPU, 0);
-	if (vcpu->vcpu_fd < 0)
-	{
-		perror("KVM_CREATE_VCPU");
-		exit(1);
-	}
+    vcpu->vcpu_fd = ioctl(vm->vm_fd, KVM_CREATE_VCPU, 0);
+    if (vcpu->vcpu_fd < 0)
+    {
+        perror("KVM_CREATE_VCPU");
+        exit(1);
+    }
 
-	vcpu_mmap_size = ioctl(vm->dev_fd, KVM_GET_VCPU_MMAP_SIZE, 0);
-	if (vcpu_mmap_size <= 0)
-	{
-		perror("KVM_GET_VCPU_MMAP_SIZE");
-		exit(1);
-	}
+    vcpu_mmap_size = ioctl(vm->dev_fd, KVM_GET_VCPU_MMAP_SIZE, 0);
+    if (vcpu_mmap_size <= 0)
+    {
+        perror("KVM_GET_VCPU_MMAP_SIZE");
+        exit(1);
+    }
 
-	vcpu->kvm_run = mmap(NULL, vcpu_mmap_size, PROT_READ | PROT_WRITE,
-						 MAP_SHARED, vcpu->vcpu_fd, 0);
-	if (vcpu->kvm_run == MAP_FAILED)
-	{
-		perror("mmap kvm_run");
-		exit(1);
-	}
+    vcpu->kvm_run = mmap(NULL, vcpu_mmap_size, PROT_READ | PROT_WRITE,
+                         MAP_SHARED, vcpu->vcpu_fd, 0);
+    if (vcpu->kvm_run == MAP_FAILED)
+    {
+        perror("mmap kvm_run");
+        exit(1);
+    }
 }
 
 /* Modify this function to complete part 2.3 */
 int run_vm(struct vm *vm1, struct vm *vm2, struct vcpu *vcpu1, struct vcpu *vcpu2, size_t sz)
 {
-	struct kvm_regs regs;
-	struct vm *vm = NULL;
-	struct vcpu *vcpu = NULL;
-	uint64_t memval = 0;
-	for (;;)
-	{
-		if (ioctl(vcpu->vcpu_fd, KVM_RUN, 0) < 0)
-		{
-			perror("KVM_RUN");
-			exit(1);
-		}
-		sleep(1);
-		switch (vcpu->kvm_run->exit_reason)
-		{
-		case KVM_EXIT_HLT:
-			goto check;
+    struct kvm_regs regs;
+    struct vm *vm = NULL;
+    struct vcpu *vcpu = NULL;
 
-		case KVM_EXIT_IO:
-			if (vcpu->kvm_run->io.direction == KVM_EXIT_IO_OUT && vcpu->kvm_run->io.port == 0xE9)
-			{ // HC_print8bit
-				char *p = (char *)vcpu->kvm_run;
-				fwrite(p + vcpu->kvm_run->io.data_offset,
-					   vcpu->kvm_run->io.size, 1, stdout);
-				fflush(stdout);
-				continue;
-			}
+    uint64_t memval = 0;
 
-			/* fall through */
-		default:
-			fprintf(stderr, "Got exit_reason %d,"
-							" expected KVM_EXIT_HLT (%d)\n",
-					vcpu->kvm_run->exit_reason, KVM_EXIT_HLT);
-			exit(1);
-		}
-	}
+    uint32_t *consumer_arr = NULL;
+
+    int current_vm = 2;
+
+    for (;;)
+    {
+        if (current_vm == 1)
+        {
+            vm = vm1;
+            vcpu = vcpu1;
+        }
+        else
+        {
+            vm = vm2;
+            vcpu = vcpu2;
+        }
+        if (ioctl(vcpu->vcpu_fd, KVM_RUN, 0) < 0)
+        {
+            perror("KVM_RUN");
+            exit(1);
+        }
+        sleep(1);
+        switch (vcpu->kvm_run->exit_reason)
+        {
+        case KVM_EXIT_HLT:
+            goto check;
+
+        case KVM_EXIT_IO:
+            if (vcpu->kvm_run->io.direction == KVM_EXIT_IO_OUT && vcpu->kvm_run->io.port == 0x10)
+            {
+                // producer produces 5 values
+                uint32_t gva = *((uint32_t *)((char *)vcpu->kvm_run + vcpu->kvm_run->io.data_offset));
+                uint32_t *hva = (uint32_t *)((char *)vm->mem + gva);
+                printf("VMFD: %d Produced Values: ", vm->vm_fd);
+                for (int i = 0; i < 5; i++)
+                {
+                    consumer_arr[i] = hva[i];
+                    printf("%d ", consumer_arr[i]);
+                }
+                printf("\n");
+                current_vm = 2;
+                continue;
+            }
+            else if (vcpu->kvm_run->io.direction == KVM_EXIT_IO_OUT && vcpu->kvm_run->io.port == 0x11)
+            {
+                // consumer sending buffer address
+                uint32_t gva = *((uint32_t *)((char *)vcpu->kvm_run + vcpu->kvm_run->io.data_offset));
+                uint32_t *hva = (uint32_t *)((char *)vm->mem + gva);
+                consumer_arr = hva;
+                current_vm = 1;
+                continue;
+            }
+            else if (vcpu->kvm_run->io.direction == KVM_EXIT_IO_OUT && vcpu->kvm_run->io.port == 0x12)
+            {
+                // consumer after consuming the values
+                uint32_t gva = *((uint32_t *)((char *)vcpu->kvm_run + vcpu->kvm_run->io.data_offset));
+                uint32_t *hva = (uint32_t *)((char *)vm->mem + gva);
+                printf("VMFD: %d Consumed Values: ", vm->vm_fd);
+                for (int i = 0; i < 5; i++)
+                {
+                    printf("%d ", hva[i]);
+                }
+                printf("\n");
+                current_vm = 1;
+                continue;
+            }
+            /* fall through */
+        default:
+            fprintf(stderr, "Got exit_reason %d,"
+                            " expected KVM_EXIT_HLT (%d)\n",
+                    vcpu->kvm_run->exit_reason, KVM_EXIT_HLT);
+            exit(1);
+        }
+    }
 
 check:
-	if (ioctl(vcpu->vcpu_fd, KVM_GET_REGS, &regs) < 0)
-	{
-		perror("KVM_GET_REGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_GET_REGS, &regs) < 0)
+    {
+        perror("KVM_GET_REGS");
+        exit(1);
+    }
 
-	if (regs.rax != 42)
-	{
-		printf("Wrong result: {E,R,}AX is %lld\n", regs.rax);
-		return 0;
-	}
+    if (regs.rax != 42)
+    {
+        printf("Wrong result: {E,R,}AX is %lld\n", regs.rax);
+        return 0;
+    }
 
-	memcpy(&memval, &vm->mem[0x400], sz);
-	if (memval != 42)
-	{
-		printf("Wrong result: memory at 0x400 is %lld\n",
-			   (unsigned long long)memval);
-		return 0;
-	}
+    memcpy(&memval, &vm->mem[0x400], sz);
+    if (memval != 42)
+    {
+        printf("Wrong result: memory at 0x400 is %lld\n",
+               (unsigned long long)memval);
+        return 0;
+    }
 
-	return 1;
+    return 1;
 }
 
 static void setup_protected_mode(struct kvm_sregs *sregs)
 {
-	struct kvm_segment seg = {
-		.base = 0,
-		.limit = 0xffffffff,
-		.selector = 1 << 3,
-		.present = 1,
-		.type = 11, /* Code: execute, read, accessed */
-		.dpl = 0,
-		.db = 1,
-		.s = 1, /* Code/data */
-		.l = 0,
-		.g = 1, /* 4KB granularity */
-	};
+    struct kvm_segment seg = {
+        .base = 0,
+        .limit = 0xffffffff,
+        .selector = 1 << 3,
+        .present = 1,
+        .type = 11, /* Code: execute, read, accessed */
+        .dpl = 0,
+        .db = 1,
+        .s = 1, /* Code/data */
+        .l = 0,
+        .g = 1, /* 4KB granularity */
+    };
 
-	sregs->cr0 |= CR0_PE; /* enter protected mode */
+    sregs->cr0 |= CR0_PE; /* enter protected mode */
 
-	sregs->cs = seg;
+    sregs->cs = seg;
 
-	seg.type = 3; /* Data: read/write, accessed */
-	seg.selector = 2 << 3;
-	sregs->ds = sregs->es = sregs->fs = sregs->gs = sregs->ss = seg;
+    seg.type = 3; /* Data: read/write, accessed */
+    seg.selector = 2 << 3;
+    sregs->ds = sregs->es = sregs->fs = sregs->gs = sregs->ss = seg;
 }
 
 extern const unsigned char guest3a[], guest3a_end[];
@@ -256,86 +301,86 @@ extern const unsigned char guest3b[], guest3b_end[];
 
 int run_protected_mode1(struct vm *vm, struct vcpu *vcpu)
 {
-	struct kvm_sregs sregs;
-	struct kvm_regs regs;
+    struct kvm_sregs sregs;
+    struct kvm_regs regs;
 
-	if (ioctl(vcpu->vcpu_fd, KVM_GET_SREGS, &sregs) < 0)
-	{
-		perror("KVM_GET_SREGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_GET_SREGS, &sregs) < 0)
+    {
+        perror("KVM_GET_SREGS");
+        exit(1);
+    }
 
-	setup_protected_mode(&sregs);
+    setup_protected_mode(&sregs);
 
-	if (ioctl(vcpu->vcpu_fd, KVM_SET_SREGS, &sregs) < 0)
-	{
-		perror("KVM_SET_SREGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_SET_SREGS, &sregs) < 0)
+    {
+        perror("KVM_SET_SREGS");
+        exit(1);
+    }
 
-	memset(&regs, 0, sizeof(regs));
-	/* Clear all FLAGS bits, except bit 1 which is always set. */
-	regs.rflags = 2;
-	regs.rip = 0;
-	regs.rsp = 2 << 20;
+    memset(&regs, 0, sizeof(regs));
+    /* Clear all FLAGS bits, except bit 1 which is always set. */
+    regs.rflags = 2;
+    regs.rip = 0;
+    regs.rsp = 2 << 20;
 
-	if (ioctl(vcpu->vcpu_fd, KVM_SET_REGS, &regs) < 0)
-	{
-		perror("KVM_SET_REGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_SET_REGS, &regs) < 0)
+    {
+        perror("KVM_SET_REGS");
+        exit(1);
+    }
 
-	memcpy(vm->mem, guest3a, guest3a_end - guest3a);
-	printf("VMFD: %d Loaded Program with size: %ld", vm->vm_fd, guest3a_end - guest3a);
-	return 0;
+    memcpy(vm->mem, guest3a, guest3a_end - guest3a);
+    printf("VMFD: %d Loaded Program with size: %ld\n", vm->vm_fd, guest3a_end - guest3a);
+    return 0;
 }
 
 int run_protected_mode2(struct vm *vm, struct vcpu *vcpu)
 {
-	struct kvm_sregs sregs;
-	struct kvm_regs regs;
+    struct kvm_sregs sregs;
+    struct kvm_regs regs;
 
-	if (ioctl(vcpu->vcpu_fd, KVM_GET_SREGS, &sregs) < 0)
-	{
-		perror("KVM_GET_SREGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_GET_SREGS, &sregs) < 0)
+    {
+        perror("KVM_GET_SREGS");
+        exit(1);
+    }
 
-	setup_protected_mode(&sregs);
+    setup_protected_mode(&sregs);
 
-	if (ioctl(vcpu->vcpu_fd, KVM_SET_SREGS, &sregs) < 0)
-	{
-		perror("KVM_SET_SREGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_SET_SREGS, &sregs) < 0)
+    {
+        perror("KVM_SET_SREGS");
+        exit(1);
+    }
 
-	memset(&regs, 0, sizeof(regs));
-	/* Clear all FLAGS bits, except bit 1 which is always set. */
-	regs.rflags = 2;
-	regs.rip = 0;
-	regs.rsp = 2 << 20;
+    memset(&regs, 0, sizeof(regs));
+    /* Clear all FLAGS bits, except bit 1 which is always set. */
+    regs.rflags = 2;
+    regs.rip = 0;
+    regs.rsp = 2 << 20;
 
-	if (ioctl(vcpu->vcpu_fd, KVM_SET_REGS, &regs) < 0)
-	{
-		perror("KVM_SET_REGS");
-		exit(1);
-	}
+    if (ioctl(vcpu->vcpu_fd, KVM_SET_REGS, &regs) < 0)
+    {
+        perror("KVM_SET_REGS");
+        exit(1);
+    }
 
-	memcpy(vm->mem, guest3b, guest3b_end - guest3b);
-	printf("VMFD: %d Loaded Program with size: %ld", vm->vm_fd, guest3b_end - guest3b);
-	return 0;
+    memcpy(vm->mem, guest3b, guest3b_end - guest3b);
+    printf("VMFD: %d Loaded Program with size: %ld\n", vm->vm_fd, guest3b_end - guest3b);
+    return 0;
 }
 
 int main()
 {
-	struct vm vm1, vm2;
-	struct vcpu vcpu1, vcpu2;
+    struct vm vm1, vm2;
+    struct vcpu vcpu1, vcpu2;
 
-	vm_init(&vm1, 0x200000);
-	vm_init(&vm2, 0x200000);
-	vcpu_init(&vm1, &vcpu1);
-	vcpu_init(&vm2, &vcpu2);
-	run_protected_mode1(&vm1, &vcpu1);
-	run_protected_mode2(&vm2, &vcpu2);
-	return run_vm(&vm1, &vm2, &vcpu1, &vcpu2, 4);
+    vm_init(&vm1, 0x200000);
+    vm_init(&vm2, 0x200000);
+    vcpu_init(&vm1, &vcpu1);
+    vcpu_init(&vm2, &vcpu2);
+    run_protected_mode1(&vm1, &vcpu1);
+    run_protected_mode2(&vm2, &vcpu2);
+    return run_vm(&vm1, &vm2, &vcpu1, &vcpu2, 4);
 }

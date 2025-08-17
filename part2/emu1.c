@@ -260,20 +260,94 @@ exit_kvm:
 
 void kvm_run_vm(struct vm *vm1, struct vm *vm2)
 {
-    if (pthread_create(&(vm1->vcpus->vcpu_thread), (const pthread_attr_t *)NULL, vm1->vcpus->vcpu_thread_func, vm1) != 0)
-    {
-        perror("can not create kvm thread");
-        exit(1);
-    }
-    if (pthread_create(&(vm2->vcpus->vcpu_thread), (const pthread_attr_t *)NULL, vm2->vcpus->vcpu_thread_func, vm2) != 0)
-    {
-        perror("can not create kvm thread");
-        exit(1);
-    }
-    pthread_join(vm1->vcpus->vcpu_thread, NULL);
-    pthread_join(vm2->vcpus->vcpu_thread, NULL);
+    int current_vcpu = 1, ret = 0, buffer = -1;
+    int vm1_done = 0, vm2_done = 0;
+    struct vm *vm = vm1;
+    kvm_reset_vcpu(vm1->vcpus);
+    kvm_reset_vcpu(vm2->vcpus);
 
-    // Remove everything in the function above this line and replace it with your code here
+    while (!vm1_done || !vm2_done)
+    {
+        if (current_vcpu == 1)
+        {
+            vm = vm1;
+            if (vm1_done)
+            {
+                current_vcpu = 2;
+                continue;
+            }
+        }
+        else
+        {
+            vm = vm2;
+            if (vm2_done)
+            {
+                current_vcpu = 1;
+                continue;
+            }
+        }
+
+        ret = ioctl(vm->vcpus->vcpu_fd, KVM_RUN, 0);
+
+
+        switch (vm->vcpus->kvm_run->exit_reason)
+        {
+        case KVM_EXIT_UNKNOWN:
+            printf("VMFD: %d KVM_EXIT_UNKNOWN\n", vm->vm_fd);
+            break;
+        case KVM_EXIT_DEBUG:
+            printf("VMFD: %d KVM_EXIT_DEBUG\n", vm->vm_fd);
+            break;
+        case KVM_EXIT_IO:
+            printf("VMFD: %d KVM_EXIT_IO\n", vm->vm_fd);
+            if (vm->vcpus->kvm_run->io.direction == KVM_EXIT_IO_OUT && vm->vcpus->kvm_run->io.port == 0x10)
+            {
+                buffer = *(int *)((char *)(vm->vcpus->kvm_run) + vm->vcpus->kvm_run->io.data_offset);
+                printf("VMFD: %d Produced value: %d\n", vm->vm_fd, buffer);
+                current_vcpu = 2;
+            }
+            else if (vm->vcpus->kvm_run->io.direction == KVM_EXIT_IO_IN && vm->vcpus->kvm_run->io.port == 0x11)
+            {
+                printf("VMFD: %d Consuming the number\n", vm->vm_fd);
+                *(int *)((char *)(vm->vcpus->kvm_run) + vm->vcpus->kvm_run->io.data_offset) = buffer;
+                current_vcpu = 2;
+            }
+            else if (vm->vcpus->kvm_run->io.direction == KVM_EXIT_IO_OUT && vm->vcpus->kvm_run->io.port == 0x12)
+            {
+                printf("VMFD: %d Consumed value: %d\n", vm->vm_fd, *(int *)((char *)(vm->vcpus->kvm_run) + vm->vcpus->kvm_run->io.data_offset));
+                current_vcpu = 1;
+            }
+            sleep(1);
+            break;
+        case KVM_EXIT_MMIO:
+            printf("VMFD: %d KVM_EXIT_MMIO\n", vm->vm_fd);
+            break;
+        case KVM_EXIT_INTR:
+            printf("VMFD: %d KVM_EXIT_INTR\n", vm->vm_fd);
+            break;
+        case KVM_EXIT_SHUTDOWN:
+            printf("VMFD: %d KVM_EXIT_SHUTDOWN\n", vm->vm_fd);
+            if (current_vcpu == 1)
+                vm1_done = 1;
+            else
+                vm2_done = 1;
+            break;
+        default:
+            printf("VMFD: %d KVM PANIC\n", vm->vm_fd);
+            printf("VMFD: %d KVM exit reason: %d\n", vm->vm_fd, vm->vcpus->kvm_run->exit_reason);
+            if (current_vcpu == 1)
+                vm1_done = 1;
+            else
+                vm2_done = 1;
+        }
+
+        if (ret < 0 && vm->vcpus->kvm_run->exit_reason != KVM_EXIT_INTR)
+        {
+            fprintf(stderr, "VMFD: %d KVM_RUN failed\n", vm->vm_fd);
+            printf("VMFD: %d KVM_RUN return value %d\n", vm->vm_fd, ret);
+            exit(1);
+        }
+    }
 }
 
 void kvm_clean_vm(struct vm *vm)
